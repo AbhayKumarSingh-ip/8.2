@@ -1,0 +1,66 @@
+// server.js
+import express from "express";
+import jwt from "jsonwebtoken";
+import cors from "cors";
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+const SECRET = "secretkey123";
+
+// Mock users
+const users = [
+  { email: "admin@example.com", password: "123456", role: "admin" },
+  { email: "mod@example.com", password: "123456", role: "moderator" },
+  { email: "user@example.com", password: "123456", role: "user" },
+];
+
+// Login endpoint
+app.post("/api/login", (req, res) => {
+  const { email, password } = req.body;
+  const user = users.find((u) => u.email === email && u.password === password);
+  if (!user) return res.status(401).json({ error: "Invalid credentials" });
+
+  const token = jwt.sign(
+    { email: user.email, role: user.role },
+    SECRET,
+    { expiresIn: "1h" }
+  );
+  res.json({ token });
+});
+
+// Protected API
+app.get("/api/admin", verifyRole(["admin"]), (req, res) => {
+  res.json({ message: "Admin content accessed successfully" });
+});
+
+app.get("/api/mod", verifyRole(["admin", "moderator"]), (req, res) => {
+  res.json({ message: "Moderator content accessed successfully" });
+});
+
+app.get("/api/user", verifyRole(["admin", "moderator", "user"]), (req, res) => {
+  res.json({ message: "User content accessed successfully" });
+});
+
+// Middleware to verify token & roles
+function verifyRole(allowedRoles) {
+  return (req, res, next) => {
+    const header = req.headers.authorization;
+    if (!header) return res.status(403).json({ error: "No token" });
+
+    const token = header.split(" ")[1];
+    try {
+      const decoded = jwt.verify(token, SECRET);
+      if (!allowedRoles.includes(decoded.role))
+        return res.status(403).json({ error: "Access denied" });
+
+      req.user = decoded;
+      next();
+    } catch {
+      res.status(403).json({ error: "Invalid token" });
+    }
+  };
+}
+
+app.listen(5000, () => console.log("Server running on http://localhost:5000"));
